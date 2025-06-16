@@ -1,16 +1,24 @@
 from simple_salesforce import Salesforce
 from datetime import datetime
+import os
 
-username = 'xxxx'
-password = 'xxxx'
-security_token = 'xxxx'
+# Get credentials from environment variables
+username = os.environ.get('SALESFORCE_USERNAME')
+password = os.environ.get('SALESFORCE_PASSWORD')
+security_token = os.environ.get('SALESFORCE_TOKEN')
+
+# Check if all required environment variables are set
+if not all([username, password, security_token]):
+    raise ValueError("Missing required environment variables: SALESFORCE_USERNAME, SALESFORCE_PASSWORD, SALESFORCE_TOKEN")
+password = 'qd1OJw2LKmf2'
+security_token = '56cmBfUDo589hk78Dcygffemo'
 
 sf = Salesforce(username=username, password=password,
                 security_token=security_token)
 
 case_select_minimal = "SELECT Id, CaseNumber FROM Case"
 # case_select = "SELECT Id, CaseNumber, Status, ContactEmail, Description, CreatedDate, Latest_Update_Date__c, Billing_Code__c, (SELECT Id, Subject, HtmlBody, TextBody, MessageDate FROM EmailMessages) FROM Case"
-case_select_full = "SELECT Id, CaseNumber, Status, ContactEmail, Subject, Description, CreatedDate, Latest_Update_Date__c, Billing_Code__c, (SELECT Id, Subject, TextBody, MessageDate FROM EmailMessages) FROM Case"
+case_select_full = "SELECT Id, CaseNumber, Status, ContactEmail, Subject, Description, CreatedDate, Latest_Update_Date__c, Billing_Code__c, OwnerId, Type, (SELECT Id, Subject, TextBody, MessageDate FROM EmailMessages) FROM Case"
 
 def single_quote_and_comma_separate(array):
     return ','.join("'" + value + "'" for value in array)
