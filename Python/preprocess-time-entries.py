@@ -3,41 +3,16 @@ from fileinput import filename
 import csv
 import time
 import pandas as pd
+import yaml
 
 from salesforce_service import ticket_lookup
 
-TICKET_RATIOS = {
-    "LT0137169": 0.5,
-    "LT0088440": 0.25,
-    "LT0492226": 0.25
-}
+with open('time-entries-config.yaml', 'r') as _f:
+    _config = yaml.safe_load(_f)
 
-RCGNA_TICKETS = [
-    '5004100000eKpyb',
-    '5004100000Jony7',
-    '5004U00001AoOeQ'
-]
-
-TICKET_LOOKUP = {
-    "OW:General": "5004100000D8Ml1",
-    "OW:Recharge": "5002M00001CEm55",
-    "OW:DigMeetings": "5004100000Y6kg8",
-    "OW:Holiday": "5002M00001MozIZ",
-    "OW:PTO": "5002M00000y3usS",
-    "OW:Sick": "5002M00001KjTMX",
-    "OW:Training": "5002M00001NzmMb",
-    "OW:PassReset": "5002M00001XFO9v",
-    "OW:DSS": "5002M00001Ze20U",
-    "OW:Bereavement": "500Pg00000xIuA0",
-    "AHQ:Alloc": "5004100000D8RtMAAV",
-    "AHQ:PP": "5004100000eKpyb",
-    "AHQ:AOv3": "5004100000Jony7",
-    # "BJH:InputCost": "5002M00001bAd0x",
-    "BJH:ICM": "5004U00001AoOeQ",
-    "AER51101": "5002M00001bu9JV",
-    "SNE:SNE": "5004U00001K4DID"
-    # "LT0557570": "5004U00001AnTd1",
-}
+TICKET_RATIOS = _config['ticket_ratios']
+RCGNA_TICKETS = _config['rcgna_tickets']
+TICKET_LOOKUP = _config['ticket_lookup']
 
 def get_ticket_number_from_subproject(subproject):
     subproject_split = subproject.split(':')

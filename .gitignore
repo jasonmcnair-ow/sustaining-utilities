@@ -1,3 +1,4 @@
 *.ipynb
 Python/__pycache__/*
 Python/ticketoutputs/**/LT*.txt
+Python/time-entries-config.yaml
