@@ -26,7 +26,18 @@ def get_ticket_for_row(row):
 
 
 def get_config_ticket_numbers(ticket_refs):
-    return [ticket_ref['name'] for ticket_ref in ticket_refs if isinstance(ticket_ref, dict) and 'name' in ticket_ref and ticket_ref['name'].startswith('LT')]
+    return [ticket_name for ticket_name, _ in get_rcga_ticket_items(ticket_refs) if ticket_name.startswith('LT')]
+
+
+def get_rcga_ticket_items(ticket_refs):
+    # Required format:
+    # rcga_tickets:
+    #   'AHQ:PP': 0.50
+    #   'AHQ:AOv3': 0.30
+    if isinstance(ticket_refs, dict):
+        return [(name, float(percent)) for name, percent in ticket_refs.items()]
+
+    raise ValueError('rcga_tickets must be a mapping of ticket name to percent in time-entries-config.yaml')
 
 
 def resolve_ticket_reference(ticket_ref):
@@ -212,12 +223,12 @@ def preprocess_data():
 
     rcga_rows = []
     if remaining_hours > 1e-9:
-        percentages = [ticket['percent'] for ticket in RCGA_TICKETS]
+        rcga_ticket_items = get_rcga_ticket_items(RCGA_TICKETS)
+        percentages = [percent for _, percent in rcga_ticket_items]
         allocations = allocate_hours_by_percent(remaining_hours, percentages)
         rcga_allocations = []
-        for ticket_config, hours in zip(RCGA_TICKETS, allocations):
+        for (ticket_name, _), hours in zip(rcga_ticket_items, allocations):
             if hours > 1e-9:
-                ticket_name = ticket_config['name']
                 ticket_id = resolve_ticket_reference(ticket_name)
                 rcga_allocations.append((ticket_name, ticket_id, hours))
 
