@@ -27,11 +27,21 @@ def get_ticket_for_row(row):
     return TICKET_LOOKUP[sf_ticket] if sf_ticket else TICKET_LOOKUP[combined]
 
 
+def get_config_ticket_numbers(ticket_refs):
+    return [ticket_ref for ticket_ref in ticket_refs if isinstance(ticket_ref, str) and ticket_ref.startswith('LT')]
+
+
+def resolve_ticket_reference(ticket_ref):
+    return TICKET_LOOKUP.get(ticket_ref, ticket_ref)
+
+
 def preprocess_data():
     df = pd.read_csv('time-entries.csv')
 
 
     ticket_numbers = list(filter(lambda sp: sp is not None and sp.startswith('LT'), map(get_ticket_number_from_subproject, df.subproject.unique().tolist())))
+    ticket_numbers.extend(get_config_ticket_numbers(RCGA_TICKETS))
+    ticket_numbers = list(dict.fromkeys(ticket_numbers))
 
     ticket_ids = ticket_lookup(ticket_numbers)
 
@@ -47,7 +57,7 @@ def preprocess_data():
     other_aggregation = aggregation.loc[aggregation['project'] != 'RCGA'].copy()
 
 
-    rcga_df = pd.DataFrame(RCGA_TICKETS)
+    rcga_df = pd.DataFrame([resolve_ticket_reference(ticket_ref) for ticket_ref in RCGA_TICKETS])
 
     rcga_aggregation['key'] = 0
     rcga_df['key'] = 0
