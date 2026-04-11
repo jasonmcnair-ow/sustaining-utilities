@@ -16,6 +16,7 @@ security_token = '56cmBfUDo589hk78Dcygffemo'
 sf = Salesforce(username=username, password=password,
                 security_token=security_token)
 
+user_select_minimal = "SELECT Id, Name FROM User"
 case_select_minimal = "SELECT Id, CaseNumber FROM Case"
 # case_select = "SELECT Id, CaseNumber, Status, ContactEmail, Description, CreatedDate, Latest_Update_Date__c, Billing_Code__c, (SELECT Id, Subject, HtmlBody, TextBody, MessageDate FROM EmailMessages) FROM Case"
 case_select_full = "SELECT Id, CaseNumber, Status, ContactEmail, Subject, Description, CreatedDate, Latest_Update_Date__c, Billing_Code__c, OwnerId, Type, (SELECT Id, Subject, TextBody, MessageDate FROM EmailMessages) FROM Case"
@@ -84,3 +85,10 @@ def ticket_export(billing_codes, start: datetime, end:datetime=datetime.now()):
 
 
     return ticket_records
+
+def my_interesting_tickets():
+    users = sf.query_all(f"{user_select_minimal} WHERE Name = 'Jason McNair'")
+    current_user_id = users['records'][0]['Id']
+    ticket_refs = sf.query_all(f"{case_select_full} WHERE OwnerId = '{current_user_id}' AND Status != 'Closed' AND Status != 'On Hold' AND Type != 'Time Holder'")
+
+    return ticket_refs
