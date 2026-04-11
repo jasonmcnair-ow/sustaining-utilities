@@ -10,8 +10,7 @@ from salesforce_service import ticket_lookup
 with open('time-entries-config.yaml', 'r') as _f:
     _config = yaml.safe_load(_f)
 
-TICKET_RATIOS = _config['ticket_ratios']
-RCGNA_TICKETS = _config['rcgna_tickets']
+RCGA_TICKETS = _config['rcga_tickets']
 TICKET_LOOKUP = _config['ticket_lookup']
 
 def get_ticket_number_from_subproject(subproject):
@@ -61,7 +60,7 @@ def preprocess_data():
     other_aggregation = aggregation.loc[aggregation['project'] != 'RCGNA']
 
 
-    rcgna_df = pd.DataFrame(RCGNA_TICKETS)
+    rcgna_df = pd.DataFrame(RCGA_TICKETS)
 
     rcgna_aggregation['key'] = 0
     rcgna_df['key'] = 0

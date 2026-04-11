@@ -1,9 +1,4 @@
-ticket_ratios:
-  LT0137169: 0.5
-  LT0088440: 0.25
-  LT0492226: 0.25
-
-rcgna_tickets:
+rcga_tickets:
   - '5004100000eKpyb'
   - '5004100000Jony7'
   - '5004U00001AoOeQ'
