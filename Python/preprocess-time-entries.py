@@ -4,6 +4,7 @@ import csv
 import time
 import pandas as pd
 import yaml
+import warnings
 
 from salesforce_service import ticket_lookup
 
@@ -56,17 +57,23 @@ def allocate_hours_by_percent(remaining_hours, percentages):
     if not percentages:
         return []
 
+    if any(pct < 0 for pct in percentages):
+        raise ValueError('rcga_tickets percent values must be non-negative')
+
     total_percent = sum(percentages)
     if total_percent <= 0:
         raise ValueError('rcga_tickets percent values must sum to a value greater than zero')
 
     normalized = [pct / total_percent for pct in percentages]
 
+    # Each ticket cannot exceed its configured percentage of the 40-hour week.
+    max_per_ticket = [int((40 * pct) * 4) / 4 for pct in percentages]
+
     # Calculate ideal allocations
     ideals = [remaining_hours * pct for pct in normalized]
     
     # Round down to nearest .25
-    allocations = [int(ideal * 4) / 4 for ideal in ideals]
+    allocations = [min(int(ideal * 4) / 4, max_per_ticket[i]) for i, ideal in enumerate(ideals)]
     
     # Calculate deficit
     total_allocated = sum(allocations)
@@ -78,7 +85,7 @@ def allocate_hours_by_percent(remaining_hours, percentages):
         candidates = []
         for i, alloc in enumerate(allocations):
             next_quarter = int(alloc * 4 + 1) / 4
-            if next_quarter - alloc <= deficit + 0.001:  # can fit this increase
+            if next_quarter - alloc <= deficit + 0.001 and next_quarter <= max_per_ticket[i] + 1e-9:
                 overshoot = next_quarter - ideals[i]  # how much we overshoot ideal
                 candidates.append((overshoot, i))
         
@@ -192,12 +199,18 @@ def print_friendly_table(df):
 def preprocess_data():
     df = pd.read_csv('time-entries.csv')
     
-    # Resolve ticket lookup for LT tickets in config
+    # Collect all LT ticket numbers to resolve: from data, config RCGA references, and TICKET_LOOKUP values
     ticket_numbers = list(filter(lambda sp: sp is not None and sp.startswith('LT'), map(get_ticket_number_from_subproject, df.subproject.unique().tolist())))
     ticket_numbers.extend(get_config_ticket_numbers(RCGA_TICKETS))
+    ticket_numbers.extend([v for v in TICKET_LOOKUP.values() if isinstance(v, str) and v.startswith('LT')])
     ticket_numbers = list(dict.fromkeys(ticket_numbers))
 
     ticket_ids = ticket_lookup(ticket_numbers)
+    
+    # Update TICKET_LOOKUP to resolve LT references to case IDs
+    for key, value in TICKET_LOOKUP.items():
+        if isinstance(value, str) and value.startswith('LT') and value in ticket_ids:
+            TICKET_LOOKUP[key] = ticket_ids[value]
     TICKET_LOOKUP.update(ticket_ids)
 
     # Filter out RCGA input entries; RCGA is generated from remainder allocation.
@@ -235,6 +248,15 @@ def preprocess_data():
         rcga_rows = place_rcga_entries(rcga_allocations, day_remaining)
 
     output_df = pd.DataFrame(scheduled_explicit + rcga_rows, columns=['date', 'effortType', 'Subject', 'Hours Worked', 'Description', 'ticket'])
+
+    total_output_hours = float(output_df['Hours Worked'].sum())
+    if abs(total_output_hours - 40.0) > 1e-9:
+        warnings.warn(
+            f'Output hours total {total_output_hours} does not equal 40.0. '
+            'This can occur when RCGA percentage caps prevent allocating the full remainder.',
+            RuntimeWarning,
+        )
+        raise ValueError(f'Output total must be exactly 40.0 hours; got {total_output_hours}')
 
     print_friendly_table(output_df)
     output_df.to_csv('time-entries-preprocess-output.csv', index=False)
