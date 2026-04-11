@@ -151,6 +151,33 @@ def place_rcga_entries(rcga_allocations, day_remaining):
     return scheduled
 
 
+def print_friendly_table(df):
+    if df.empty:
+        print('(no rows)')
+        return
+
+    display_df = df.fillna('').astype(str)
+    headers = list(display_df.columns)
+
+    widths = []
+    for column in headers:
+        max_value_len = display_df[column].map(len).max()
+        widths.append(max(len(column), max_value_len))
+
+    divider = '+' + '+'.join('-' * (w + 2) for w in widths) + '+'
+    header_row = '| ' + ' | '.join(headers[i].ljust(widths[i]) for i in range(len(headers))) + ' |'
+
+    print(divider)
+    print(header_row)
+    print(divider)
+
+    for _, row in display_df.iterrows():
+        row_text = '| ' + ' | '.join(row[headers[i]].ljust(widths[i]) for i in range(len(headers))) + ' |'
+        print(row_text)
+
+    print(divider)
+
+
 def preprocess_data():
     df = pd.read_csv('time-entries.csv')
     
@@ -197,8 +224,8 @@ def preprocess_data():
         rcga_rows = place_rcga_entries(rcga_allocations, day_remaining)
 
     output_df = pd.DataFrame(scheduled_explicit + rcga_rows, columns=['date', 'effortType', 'Subject', 'Hours Worked', 'Description', 'ticket'])
-    
-    print(output_df)
+
+    print_friendly_table(output_df)
     output_df.to_csv('time-entries-preprocess-output.csv', index=False)
 
 
