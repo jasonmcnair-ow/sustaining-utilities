@@ -56,27 +56,27 @@ def preprocess_data():
     #     ';'.join), df.groupby(['date', 'project'])['subproject'].apply(
     #     ';'.join), df.groupby(['date', 'project']).sum()], axis=1).reset_index()
     
-    rcgna_aggregation = aggregation.loc[aggregation['project'] == 'RCGNA']
-    other_aggregation = aggregation.loc[aggregation['project'] != 'RCGNA']
+    rcga_aggregation = aggregation.loc[aggregation['project'] == 'RCGA']
+    other_aggregation = aggregation.loc[aggregation['project'] != 'RCGA']
 
 
-    rcgna_df = pd.DataFrame(RCGA_TICKETS)
+    rcga_df = pd.DataFrame(RCGA_TICKETS)
 
-    rcgna_aggregation['key'] = 0
-    rcgna_df['key'] = 0
+    rcga_aggregation['key'] = 0
+    rcga_df['key'] = 0
 
-    rcgna_join = rcgna_aggregation.merge(rcgna_df, on='key', how='outer')
-    # print(rcgna_join)
+    rcga_join = rcga_aggregation.merge(rcga_df, on='key', how='outer')
+    # print(rcga_join)
 
-    rcgna_join = rcgna_join.rename(columns={0: 'ticket'})
+    rcga_join = rcga_join.rename(columns={0: 'ticket'})
 
     other_aggregation['ticket'] = other_aggregation.apply(
         get_ticket_for_row, axis=1)
 
-    # rcgna_join.to_csv('rcgna.csv')
+    # rcga_join.to_csv('rcga.csv')
     # other_aggregation.to_csv('other.csv')
 
-    both = pd.concat([rcgna_join, other_aggregation])
+    both = pd.concat([rcga_join, other_aggregation])
 
     both = both.rename(
         columns={'subject': 'Subject', 'comb-project-subproject': 'Description', 'time': 'Hours Worked'})
