@@ -4,7 +4,6 @@ import csv
 import time
 import pandas as pd
 import yaml
-from datetime import datetime
 
 from salesforce_service import ticket_lookup
 
@@ -43,10 +42,17 @@ def allocate_hours_by_percent(remaining_hours, percentages):
     
     Returns: list of floats in .25 increments summing to remaining_hours.
     """
-    num_entries = len(percentages)
-    
+    if not percentages:
+        return []
+
+    total_percent = sum(percentages)
+    if total_percent <= 0:
+        raise ValueError('rcga_tickets percent values must sum to a value greater than zero')
+
+    normalized = [pct / total_percent for pct in percentages]
+
     # Calculate ideal allocations
-    ideals = [remaining_hours * pct for pct in percentages]
+    ideals = [remaining_hours * pct for pct in normalized]
     
     # Round down to nearest .25
     allocations = [int(ideal * 4) / 4 for ideal in ideals]
@@ -77,6 +83,74 @@ def allocate_hours_by_percent(remaining_hours, percentages):
     return allocations
 
 
+def get_most_recent_workweek_dates():
+    today = pd.Timestamp.today().normalize()
+    monday = today - pd.Timedelta(days=today.weekday())
+    return [monday + pd.Timedelta(days=i) for i in range(5)]
+
+
+def format_date(date_value):
+    return f"{date_value.month}/{date_value.day}/{date_value.year}"
+
+
+def place_explicit_entries(explicit_entries, day_remaining):
+    scheduled = []
+
+    for entry in explicit_entries:
+        hours = float(entry['Hours Worked'])
+        placed = False
+
+        for day in day_remaining:
+            if day_remaining[day] + 1e-9 >= hours:
+                output_entry = dict(entry)
+                output_entry['date'] = format_date(day)
+                scheduled.append(output_entry)
+                day_remaining[day] -= hours
+                placed = True
+                break
+
+        if not placed:
+            raise ValueError('Explicit entries exceed 40 hours or cannot fit into 8-hour workdays')
+
+    return scheduled
+
+
+def place_rcga_entries(rcga_allocations, day_remaining):
+    scheduled = []
+
+    for ticket_name, ticket_id, hours in rcga_allocations:
+        remaining_for_ticket = float(hours)
+        while remaining_for_ticket > 1e-9:
+            next_day = None
+            for day in day_remaining:
+                if day_remaining[day] > 1e-9:
+                    next_day = day
+                    break
+
+            if next_day is None:
+                raise ValueError('Unable to place RCGA entries into 8-hour workdays')
+
+            chunk = min(remaining_for_ticket, day_remaining[next_day])
+            chunk = round(chunk * 4) / 4
+
+            if chunk <= 0:
+                raise ValueError('Unable to place RCGA entries with .25-hour increments')
+
+            scheduled.append({
+                'date': format_date(next_day),
+                'effortType': 'Admin',
+                'Subject': f'RCGA allocation - {ticket_name}',
+                'Hours Worked': chunk,
+                'Description': f'RCGA:RCGA:::RCGA allocation - {ticket_name}',
+                'ticket': ticket_id
+            })
+
+            day_remaining[next_day] -= chunk
+            remaining_for_ticket -= chunk
+
+    return scheduled
+
+
 def preprocess_data():
     df = pd.read_csv('time-entries.csv')
     
@@ -88,56 +162,41 @@ def preprocess_data():
     ticket_ids = ticket_lookup(ticket_numbers)
     TICKET_LOOKUP.update(ticket_ids)
 
-    # Parse dates and add ISO week column
-    df['date'] = pd.to_datetime(df['date'])
-    df['iso_week'] = df['date'].apply(lambda x: x.isocalendar()[1])
-    df['iso_year'] = df['date'].apply(lambda x: x.isocalendar()[0])
-    df['year_week'] = df['iso_year'].astype(str) + '-W' + df['iso_week'].astype(str).str.zfill(2)
-    
-    # Filter out RCGA entries as they will be generated from allocation logic
+    # Filter out RCGA input entries; RCGA is generated from remainder allocation.
     df_work = df[df['project'] != 'RCGA'].copy()
 
-    # Build output rows directly from source entries while keeping original output columns.
+    # Build output rows from source entries while keeping original output columns.
     df_work['ticket'] = df_work.apply(get_ticket_for_row, axis=1)
-    df_work['date'] = df_work['date'].apply(lambda d: f"{d.month}/{d.day}/{d.year}")
     df_work['Subject'] = df_work['subject']
     df_work['Hours Worked'] = df_work['time']
     df_work['Description'] = df_work['project'] + ':' + df_work['subproject'] + ':::' + df_work['subject']
-    output_df = df_work[['date', 'effortType', 'Subject', 'Hours Worked', 'Description', 'ticket']].copy()
-    
-    # Calculate hours by week from non-RCGA entries only
-    weekly_hours = df_work.groupby('year_week')['time'].sum()
-    
-    # Generate RCGA fill entries for each week with hours remaining
+    explicit_entries = df_work[['effortType', 'Subject', 'Hours Worked', 'Description', 'ticket']].to_dict('records')
+
+    explicit_hours = float(df_work['time'].sum())
+    if explicit_hours > 40 + 1e-9:
+        raise ValueError('Explicit non-RCGA entries exceed 40 hours and cannot be scheduled into one workweek')
+
+    remaining_hours = round(40 - explicit_hours, 2)
+
+    workdays = get_most_recent_workweek_dates()
+    day_remaining = {day: 8.0 for day in workdays}
+
+    scheduled_explicit = place_explicit_entries(explicit_entries, day_remaining)
+
     rcga_rows = []
-    for week, total_hours in weekly_hours.items():
-        remaining = 40 - total_hours
-        if remaining > 0.001:  # only allocate if there's meaningful remainder
-            # Get percentages for RCGA tickets
-            percentages = [ticket['percent'] for ticket in RCGA_TICKETS]
-            allocations = allocate_hours_by_percent(remaining, percentages)
-            
-            # Get a sample date from this week for the RCGA entries
-            week_dates = df[df['year_week'] == week]['date'].unique()
-            sample_date_dt = pd.to_datetime(week_dates[0])
-            sample_date = f"{sample_date_dt.month}/{sample_date_dt.day}/{sample_date_dt.year}"
-            
-            for ticket_config, hours in zip(RCGA_TICKETS, allocations):
+    if remaining_hours > 1e-9:
+        percentages = [ticket['percent'] for ticket in RCGA_TICKETS]
+        allocations = allocate_hours_by_percent(remaining_hours, percentages)
+        rcga_allocations = []
+        for ticket_config, hours in zip(RCGA_TICKETS, allocations):
+            if hours > 1e-9:
                 ticket_name = ticket_config['name']
                 ticket_id = resolve_ticket_reference(ticket_name)
-                if hours > 0.001:
-                    rcga_rows.append({
-                        'date': sample_date,
-                        'effortType': 'Admin',
-                        'Subject': f'RCGA allocation - {ticket_name}',
-                        'Hours Worked': hours,
-                        'Description': f'RCGA:RCGA:::RCGA allocation - {ticket_name}',
-                        'ticket': ticket_id
-                    })
-    
-    if rcga_rows:
-        rcga_df = pd.DataFrame(rcga_rows)
-        output_df = pd.concat([output_df, rcga_df], ignore_index=True)
+                rcga_allocations.append((ticket_name, ticket_id, hours))
+
+        rcga_rows = place_rcga_entries(rcga_allocations, day_remaining)
+
+    output_df = pd.DataFrame(scheduled_explicit + rcga_rows, columns=['date', 'effortType', 'Subject', 'Hours Worked', 'Description', 'ticket'])
     
     print(output_df)
     output_df.to_csv('time-entries-preprocess-output.csv', index=False)
