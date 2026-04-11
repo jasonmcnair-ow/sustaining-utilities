@@ -38,7 +38,7 @@ def preprocess_data():
     TICKET_LOOKUP.update(ticket_ids)
 
 
-    aggregation = pd.concat([df.groupby(['date', 'project', 'subproject', 'effortType'])['subject'].apply(';'.join), df.groupby(['date', 'project', 'subproject', 'effortType']).sum()], axis=1).reset_index()
+    aggregation = pd.concat([df.groupby(['date', 'project', 'subproject', 'effortType'])['subject'].apply(';'.join), df.groupby(['date', 'project', 'subproject', 'effortType']).sum(numeric_only=True)], axis=1).reset_index()
 
     aggregation['comb-project-subproject'] = aggregation['project'] + ':' + aggregation['subproject'] + ':::' + aggregation['subject']
 
