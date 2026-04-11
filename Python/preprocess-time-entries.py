@@ -56,8 +56,8 @@ def preprocess_data():
     #     ';'.join), df.groupby(['date', 'project'])['subproject'].apply(
     #     ';'.join), df.groupby(['date', 'project']).sum()], axis=1).reset_index()
     
-    rcga_aggregation = aggregation.loc[aggregation['project'] == 'RCGA']
-    other_aggregation = aggregation.loc[aggregation['project'] != 'RCGA']
+    rcga_aggregation = aggregation.loc[aggregation['project'] == 'RCGA'].copy()
+    other_aggregation = aggregation.loc[aggregation['project'] != 'RCGA'].copy()
 
 
     rcga_df = pd.DataFrame(RCGA_TICKETS)
